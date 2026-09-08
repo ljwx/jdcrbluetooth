@@ -57,6 +57,13 @@ class JdcrBleCommunicatorImpl(
 
     private val dataMaxSizeMap = ConcurrentHashMap<String, Int>()
 
+    @Volatile
+    private var notificationListener: ((NotificationData) -> Unit)? = null
+
+    fun setNotificationListener(listener: ((NotificationData) -> Unit)?) {
+        notificationListener = listener
+    }
+
     private val notifyThrottleMap =
         ConcurrentHashMap<String, JdcrBleCommunicatorAction.EnableNotification>()
 
@@ -409,6 +416,10 @@ class JdcrBleCommunicatorImpl(
     }
 
     internal fun onNotification(data: NotificationData) {
+        notificationListener?.let { listener ->
+            runCatching { listener(data.copy(value = data.value?.copyOf())) }
+                .onFailure { JdcrBleLog.w("Notification listener failed", it) }
+        }
         val notifyData =
             notifyThrottleMap["${data.address}_${data.serviceUuid}_${data.characterUuid}"]
         val throttle = notifyData?.throttle
@@ -502,6 +513,7 @@ class JdcrBleCommunicatorImpl(
     }
 
     override fun release() {
+        notificationListener = null
         JdcrBleLog.w("通信资源释放")
         gatts.clear()
         currentActionMap.clear()

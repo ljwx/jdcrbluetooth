@@ -14,6 +14,7 @@ import com.jdcr.jdcrble.config.JdcrBleScanConfig
 import com.jdcr.jdcrble.core.JdcrBleCore
 import com.jdcr.jdcrble.core.communicator.JdcrBleCommunicatorAction
 import com.jdcr.jdcrble.core.communicator.JdcrBleCommunicatorActionResult
+import com.jdcr.jdcrble.core.communicator.NotificationData
 import com.jdcr.jdcrble.data.JdcrBleServiceInfo
 import com.jdcr.jdcrble.state.JdcrBleAvailableState
 import com.jdcr.jdcrble.state.JdcrBleConnectState
@@ -259,6 +260,11 @@ class JdcrBleHelper(context: Context, private val config: JdcrBleConfig = JdcrBl
     fun getConnectDevice() = bleCore.getConnectDevices()
 
     fun getNotificationDataFlow() = bleCore.getNotificationDataFlow()
+
+    /** 在 Flow 缓冲和节流前接收通知数据副本；回调在 GATT 线程同步执行，勿做耗时操作。 */
+    fun setNotificationListener(listener: ((NotificationData) -> Unit)?) {
+        bleCore.setNotificationListener(listener)
+    }
 
     fun release() {
         bleEnableReceiver.close()

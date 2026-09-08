@@ -193,6 +193,10 @@ class JdcrBleCore(private val context: Context, private val config: JdcrBleConfi
         return communicator.getNotificationDataFlow()
     }
 
+    fun setNotificationListener(listener: ((NotificationData) -> Unit)?) {
+        communicator.setNotificationListener(listener)
+    }
+
     override fun release() {
         scanner?.release()
         connector?.release()
