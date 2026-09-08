@@ -28,3 +28,4 @@ dependencyResolutionManagement {
 rootProject.name = "JdcrBleCommon"
 include(":app")
 include(":jdcrble")
+include(":jdcrbleserver")
