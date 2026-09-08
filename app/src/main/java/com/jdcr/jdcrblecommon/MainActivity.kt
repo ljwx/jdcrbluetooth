@@ -1,159 +1,128 @@
 package com.jdcr.jdcrblecommon
 
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.platform.testTag
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
-import com.jdcr.jdcrble.util.JdcrBleLog
-import com.jdcr.jdcrble.util.JdcrBlePermissionUtils
-import com.jdcr.jdcrblecommon.selftest.BluetoothDeviceTest
-import com.jdcr.jdcrblecommon.selftest.BluetoothDeviceTudaoTest
-import com.jdcr.jdcrblecommon.selftest.MicrobitConstants
-import com.jdcr.jdcrblecommon.selftest.TudaoConstants
+import com.jdcr.jdcrblecommon.demo.BleDemoScreen
+import com.jdcr.jdcrblecommon.demo.BleDemoViewModel
+import com.jdcr.jdcrblecommon.selftest.DeviceDemoKind
+import com.jdcr.jdcrblecommon.selftest.DeviceDemoScreen
+import com.jdcr.jdcrblecommon.selftest.DeviceDemoViewModel
 import com.jdcr.jdcrblecommon.ui.theme.JdcrBleCommonTheme
 import com.jdcr.jdcrlog.JdcrLog
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+enum class DemoTab(val title: String, val device: DeviceDemoKind? = null) {
+    BLE("双机验证"), MICROBIT("Microbit", DeviceDemoKind.MICROBIT), TUDAO("涂道", DeviceDemoKind.TUDAO)
+}
+
 class MainActivity : FragmentActivity() {
+    private val model by lazy { ViewModelProvider(this)[BleDemoViewModel::class.java] }
+    private val deviceModel by lazy { ViewModelProvider(this)[DeviceDemoViewModel::class.java] }
+    private var selectedTab by mutableStateOf(DemoTab.BLE)
+    private var switching by mutableStateOf(false)
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        refreshEnvironment()
+        if (missingPermissions().isNotEmpty()) showError("权限未授予，可在应用设置中授权")
+    }
+    private val settings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        refreshEnvironment()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         JdcrLog.enable(true)
-//        val address = TudaoConstants.TEST_ADDRESS
-//        val helper = BluetoothDeviceTudaoTest
-        val address = MicrobitConstants.TEST_ADDRESS_2
-        val helper = BluetoothDeviceTest
-        helper.init(this)
-        var scanJob: Job? = null
+        selectedTab = DemoTab.values().firstOrNull { it.name == savedInstanceState?.getString("demoTab") } ?: DemoTab.BLE
+        selectedTab.device?.let { deviceModel.activate(it) }
         setContent {
             JdcrBleCommonTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Column {
-                        Greeting(
-                            name = "Android2",
-                            modifier = Modifier.padding(innerPadding)
-                        )
-                        Button(onClick = {
-                            helper.getHelper()
-                                .requestMissPermissions(this@MainActivity, {
-                                    proceed()
-                                }, {
-                                    openSettings()
-                                }) { result ->
-                                    helper.getHelper().changeAvailableState()
-                                }
-                        }) {
-                            Text(text = "请求所有权限")
-                        }
-                        Button(onClick = {
-                            helper.getHelper().openBleEnableSetting(this@MainActivity) {
-                                helper.getHelper().changeAvailableState()
+                Scaffold(topBar = {
+                    Column(Modifier.statusBarsPadding()) {
+                        TabRow(selectedTabIndex = selectedTab.ordinal) {
+                            DemoTab.values().forEach { tab ->
+                                Tab(selected = selectedTab == tab, enabled = !switching,
+                                    onClick = { selectTab(tab) }, text = { Text(tab.title) },
+                                    modifier = Modifier.testTag("tab-${tab.name}"))
                             }
-                        }) {
-                            Text(text = "跳转蓝牙开关")
                         }
-                        Button(onClick = {
-                            helper.getHelper().openLocationEnableSetting(this@MainActivity) {
-                                helper.getHelper().changeAvailableState()
-                            }
-                        }) {
-                            Text(text = "跳转定位开关")
-                        }
-                        Button(onClick = {
-                            helper.getHelper().openPermissionSetting(this@MainActivity) {
-                                helper.getHelper().changeAvailableState()
-                            }
-                        }) {
-                            Text(text = "跳转权限开关")
-                        }
-                        Button(onClick = {
-                            if (JdcrBlePermissionUtils.checkScanPermission(applicationContext)) {
-                                scanJob = lifecycleScope.launch {
-                                    helper.startScan().onSuccess {
-                                        it.collect {
-//                                            JdcrBleLog.i("扫描结果:$it")
-                                        }
-                                    }
-                                }
-                            }
-                        }) {
-                            Text(text = "扫描")
-                        }
-                        Button(onClick = {
-                            scanJob?.cancel()
-                            helper.stopScan()
-                        }) {
-                            Text(text = "停止扫描")
-                        }
-                        Button(onClick = {
-                            if (JdcrBlePermissionUtils.checkConnectPermission(applicationContext)) {
-                                lifecycleScope.launch {
-                                    helper.connect(address)
-                                }
-                            }
-                        }) {
-                            Text(text = "连接")
-                        }
-                        Button(onClick = {
-                            helper.disconnect(address)
-                        }) {
-                            Text(text = "断开连接")
-                        }
-                        Button(onClick = {
-//                            helper.motorDualForward(address)
-                        }) {
-                            Text(text = "双轮前进")
-                        }
-                        Button(onClick = {
-//                            helper.motorForward(address)
-                        }) {
-                            Text(text = "M1 正转")
-                        }
-                        Button(onClick = {
-//                            helper.stopMotor(address)
-                        }) {
-                            Text(text = "停止电机")
-                        }
-                        Button(onClick = {
-                            helper.disableAllNotify(address)
-                        }) {
-                            Text(text = "关闭通知")
-                        }
-                        Button(onClick = {
-                            JdcrBleLog.i(helper.getScanResult(address)?.result?.rssi?.toString())
-                        }) {
-                            Text(text = "信号强度")
+                    }
+                }) { padding ->
+                    Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                        if (selectedTab == DemoTab.BLE) {
+                            BleDemoScreen(model, ::requestPermissions, ::enableBluetooth, ::enableLocation, ::appSettings)
+                        } else {
+                            DeviceDemoScreen(deviceModel, ::requestPermissions, ::enableBluetooth, ::enableLocation, ::appSettings)
                         }
                     }
                 }
             }
         }
     }
-}
 
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
+    override fun onResume() {
+        super.onResume()
+        refreshEnvironment()
+    }
 
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    JdcrBleCommonTheme {
-        Greeting("Android")
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("demoTab", selectedTab.name)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun selectTab(tab: DemoTab) {
+        if (switching || selectedTab == tab) return
+        switching = true
+        lifecycleScope.launch {
+            try {
+                if (selectedTab == DemoTab.BLE) model.stopSession() else deviceModel.deactivate()?.join()
+                selectedTab = tab
+                tab.device?.let { deviceModel.activate(it) }
+                refreshEnvironment()
+            } finally {
+                switching = false
+            }
+        }
+    }
+
+    private fun refreshEnvironment() {
+        if (selectedTab == DemoTab.BLE) model.refreshEnvironment() else deviceModel.refreshEnvironment()
+    }
+
+    private fun missingPermissions() = if (selectedTab == DemoTab.BLE) model.missingPermissions() else deviceModel.missingPermissions()
+    private fun requestPermissions() = permissions.launch(missingPermissions())
+    private fun enableBluetooth() = openSetting(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+    private fun enableLocation() = openSetting(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+    private fun appSettings() = openSetting(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+
+    private fun showError(message: String) {
+        if (selectedTab == DemoTab.BLE) model.showError(message) else deviceModel.showError(message)
+    }
+
+    private fun openSetting(intent: Intent) {
+        runCatching { settings.launch(intent) }.onFailure { showError(it.message ?: "无法打开系统设置") }
     }
 }

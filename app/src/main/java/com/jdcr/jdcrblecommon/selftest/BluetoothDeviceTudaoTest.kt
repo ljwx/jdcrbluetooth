@@ -11,23 +11,32 @@ import com.jdcr.jdcrblecommon.selftest.usecase.JdcrTudaoControllerUtils
 import com.jdcr.jdcrblecommon.selftest.usecase.JdcrTudaoNotifyUtils
 import com.jdcr.jdcrble.util.JdcrBleHexUtils.toHexString
 import com.jdcr.jdcrble.util.JdcrBleLog
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 object BluetoothDeviceTudaoTest {
 
     private lateinit var manager: JdcrBleHelper
-    private val scope = GlobalScope
+    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var initialized = false
 
     private var connectJob: Job? = null
     private var motorJob: Job? = null
 
     fun init(context: Context) {
+        release()
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         manager = JdcrBleHelper(context).init()
+        initialized = true
         scope.launch {
             manager.getAvailableStateFlow().collect {
                 JdcrBleLog.i("蓝牙状态:$it")
@@ -58,14 +67,39 @@ object BluetoothDeviceTudaoTest {
 
     fun getHelper(): JdcrBleHelper = manager
 
+    fun release(): Job? {
+        if (!initialized) return null
+        initialized = false
+        val helper = manager
+        val oldScope = scope
+        val needsStop = motorJob != null
+        connectJob?.cancel()
+        motorJob?.cancel()
+        connectJob = null
+        motorJob = null
+        return oldScope.launch {
+            try {
+                // 先尝试停止电机，再释放连接；释放过程只使用本次实例。
+                if (needsStop) withTimeoutOrNull(1500) {
+                    helper.getConnectDevice()?.forEach { device ->
+                        writeCommandAwait(device.address, JdcrTudaoControllerUtils.stopAllMotors(), "停止电机", helper)
+                    }
+                }
+            } finally {
+                helper.release()
+                oldScope.cancel()
+            }
+        }
+    }
+
     @RequiresPermission(Manifest.permission.BLUETOOTH_SCAN)
     fun startScan(config: JdcrBleScanConfig? = null) = manager.startScan(config)
 
     fun stopScan() = manager.stopScan()
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    fun connect(address: String) {
-        manager.connect(address).onSuccess { flow ->
+    fun connect(address: String): Result<StateFlow<JdcrBleConnectState>?> {
+        return manager.connect(address).onSuccess { flow ->
             connectJob?.cancel()
             connectJob = scope.launch {
                 flow?.collect {
@@ -135,8 +169,9 @@ object BluetoothDeviceTudaoTest {
         address: String,
         command: ByteArray,
         tag: String,
+        helper: JdcrBleHelper = manager,
     ): Boolean = suspendCancellableCoroutine { continuation ->
-        manager.write(
+        helper.write(
             JdcrBleCommunicatorAction.Write(
                 address,
                 TudaoConstants.SeriviceId,

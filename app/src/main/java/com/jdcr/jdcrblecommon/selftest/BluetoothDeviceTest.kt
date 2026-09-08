@@ -9,8 +9,12 @@ import com.jdcr.jdcrble.config.JdcrBleScanConfig
 import com.jdcr.jdcrble.core.communicator.JdcrBleCommunicatorAction
 import com.jdcr.jdcrble.state.JdcrBleConnectState
 import com.jdcr.jdcrble.util.JdcrBleLog
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import java.nio.charset.StandardCharsets
@@ -18,15 +22,19 @@ import java.nio.charset.StandardCharsets
 object BluetoothDeviceTest {
 
     private lateinit var manager: JdcrBleHelper
-    private val scop = GlobalScope
+    private var scop = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var initialized = false
 
     private var connectJob: Job? = null
 
     fun init(context: Context) {
+        release()
+        scop = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val config = JdcrBleConfig().apply {
             location.forceLocationPermission = true
         }
         manager = JdcrBleHelper(context, config = config).init()
+        initialized = true
         scop.launch {
             manager.getAvailableStateFlow().collect {
                 JdcrBleLog.i("蓝牙状态:$it")
@@ -125,14 +133,22 @@ object BluetoothDeviceTest {
 
     fun getHelper(): JdcrBleHelper = manager
 
+    fun release() {
+        if (!initialized) return
+        initialized = false
+        scop.cancel()
+        connectJob = null
+        manager.release()
+    }
+
     @RequiresPermission(Manifest.permission.BLUETOOTH_SCAN)
     fun startScan(config: JdcrBleScanConfig? = null) = manager.startScan(config)
 
     fun stopScan() = manager.stopScan()
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    fun connect(address: String) {
-        manager.connect(address).onSuccess {
+    fun connect(address: String): Result<StateFlow<JdcrBleConnectState>?> {
+        return manager.connect(address).onSuccess {
             val flow = it
             connectJob?.cancel()
             connectJob = scop.launch {

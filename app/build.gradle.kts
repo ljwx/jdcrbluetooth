@@ -16,8 +16,18 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-
+    signingConfigs {
+        create("jdcrDebug") {
+            storeFile = file("jdcr_test.keystore")
+            storePassword = "jdcr123456"
+            keyAlias = "jdcr"
+            keyPassword = "jdcr123456"
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("jdcrDebug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -51,11 +61,13 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation("androidx.test:rules:1.5.0")
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
     
-    implementation(project(":jdcrble"))
+    implementation(project(":jdcrbleserver"))
+    implementation("androidx.compose.material:material-icons-core")
 
 }
