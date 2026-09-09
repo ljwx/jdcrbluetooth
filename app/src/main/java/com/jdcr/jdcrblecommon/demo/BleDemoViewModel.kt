@@ -20,6 +20,8 @@ import com.jdcr.jdcrble.core.scanner.ScanResultWrapper
 import com.jdcr.jdcrble.state.JdcrBleScanResult
 import com.jdcr.jdcrbleserver.JdcrBleClientHelper
 import com.jdcr.jdcrbleserver.JdcrBleServerHelper
+import com.jdcr.jdcrbleserver.config.JdcrBleAdvertiseConfig
+import com.jdcr.jdcrbleserver.config.JdcrBleServerConfig
 import com.jdcr.jdcrbleserver.core.JdcrBluetoothCommunicator
 import com.jdcr.jdcrbleserver.data.JdcrBlePeerInfo
 import com.jdcr.jdcrbleserver.state.JdcrBleClientState
@@ -74,7 +76,9 @@ data class BleDemoState(
 
 class BleDemoViewModel(application: Application) : AndroidViewModel(application) {
     private val context = application.applicationContext
-    private val server = JdcrBleServerHelper(context)
+    private val server = JdcrBleServerHelper(context, JdcrBleServerConfig(
+        advertise = JdcrBleAdvertiseConfig(includeDeviceName = true)
+    ))
     private val client = JdcrBleClientHelper(context)
     private val mutableState = MutableStateFlow(BleDemoState())
     val state = mutableState.asStateFlow()
@@ -248,7 +252,13 @@ class BleDemoViewModel(application: Application) : AndroidViewModel(application)
     }
 
     @SuppressLint("MissingPermission")
-    private fun ScanResultWrapper.toDevice() = DemoDevice(result.device.address, deviceName ?: "未命名设备", result.rssi)
+    private fun ScanResultWrapper.toDevice() = DemoDevice(
+        result.device.address,
+        result.scanRecord?.deviceName?.takeIf { it.isNotBlank() }
+            ?: deviceName?.takeIf { it.isNotBlank() }
+            ?: "未命名设备",
+        result.rssi
+    )
 
     private fun update(block: BleDemoState.() -> BleDemoState) {
         if (!closed) mutableState.value = state.value.block()
