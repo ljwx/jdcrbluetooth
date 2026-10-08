@@ -10,7 +10,7 @@ const val MTU_PLACEHOLDER = 3
 
 data class JdcrLocationConfig(
     var forceLocationPermission: Boolean = false,
-    var forceLocationFeature: Boolean = true
+    var forceLocationFeature: Boolean = false
 )
 
 
@@ -49,7 +49,5 @@ data class JdcrBleConfig(
     val connectTimeoutMs: Long = 10000,
     val disconnectTimeoutMs: Long = 6000,
     val location: JdcrLocationConfig = JdcrLocationConfig(),
-//    val scan: JdcrBleScanConfig = JdcrBleScanConfig(),
-//    val connect: JdcrBleConnectConfig = JdcrBleConnectConfig(),
     val communicate: BleCommunicateConfig = BleCommunicateConfig()
 )

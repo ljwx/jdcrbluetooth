@@ -58,7 +58,7 @@ data class JdcrBleClientConfig(
     val readyTimeoutMs: Long = 15000,
     val ble: JdcrBleConfig = JdcrBleConfig(
         maxConnectDevice = 1,
-        location = JdcrLocationConfig(forceLocationFeature = false)
+        location = JdcrLocationConfig()
     )
 ) {
     init {

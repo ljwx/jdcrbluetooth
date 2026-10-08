@@ -3,7 +3,6 @@ package com.jdcr.jdcrble.config
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JdcrBleConfigTest {
@@ -18,7 +17,7 @@ class JdcrBleConfigTest {
         assertEquals(10_000L, config.connectTimeoutMs)
         assertEquals(6_000L, config.disconnectTimeoutMs)
         assertEquals(7_000L, config.communicate.timeoutMills)
-        assertTrue(config.location.forceLocationFeature)
+        assertFalse(config.location.forceLocationFeature)
         assertFalse(config.location.forceLocationPermission)
     }
 

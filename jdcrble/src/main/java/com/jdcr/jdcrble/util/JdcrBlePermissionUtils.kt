@@ -17,15 +17,6 @@ object JdcrBlePermissionUtils {
         )
     }
 
-//    fun getAllPermissions(): Array<String> {
-//        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-//            getBluetoothPermissions()
-//        } else {
-//            // Android 11- 蓝牙必须的定位权限
-//            getLocationPermissions()
-//        }
-//    }
-
     private fun getConnectPermission(): String? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             //Android 12+：检查BLUETOOTH_CONNECT权限
