@@ -23,8 +23,8 @@ import com.jdcr.jdcrble.util.JdcrBleLog
 import com.jdcr.jdcrble.util.JdcrBlePermissionUtils
 import com.jdcr.jdcrble.util.JdcrBleUtils
 import com.jdcr.jdcrpermission.BeforePermissionRequestScope
+import com.jdcr.jdcrpermission.DeniedNoRationaleScope
 import com.jdcr.jdcrpermission.JdcrPermission
-import com.jdcr.jdcrpermission.PermanentlyDeniedScope
 import com.jdcr.jdcrpermission.result.JdcrPermissionResult
 import com.jdcr.jdcrpermission.util.JdcrPermissionUtils
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,10 +84,11 @@ class JdcrBleHelper(context: Context, private val config: JdcrBleConfig = JdcrBl
         return availableState.value is JdcrBleAvailableState.Ready
     }
 
+    /** `after` 命中无 rationale 的系统拒绝时会等待调用方调用 `finish()`，然后交付最终结果。 */
     fun requestMissPermissions(
         activity: FragmentActivity,
         before: (BeforePermissionRequestScope.() -> Unit)?,
-        after: (PermanentlyDeniedScope.() -> Unit)?,
+        after: (DeniedNoRationaleScope.() -> Unit)?,
         callback: ((JdcrPermissionResult) -> Unit)
     ) {
         JdcrBleLog.i("触发请求缺失的所有权限")
@@ -95,7 +96,7 @@ class JdcrBleHelper(context: Context, private val config: JdcrBleConfig = JdcrBl
         val permissions =
             JdcrBlePermissionUtils.getMissPermission(applicationContext, config.location)
         before?.let { permissionManager.onExplainBeforeRequest(it) }
-        after?.let { permissionManager.onPermanentlyDenied(it) }
+        after?.let { permissionManager.onDeniedNoRationale(it) }
         permissionManager.permissions(permissions.toList())
         permissionManager.request(callback)
     }

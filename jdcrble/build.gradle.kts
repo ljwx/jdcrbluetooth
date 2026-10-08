@@ -37,7 +37,7 @@ dependencies {
 
     api(jdcr.jdcr.dev.base)
     api(jdcr.jdcr.log)
-    api("com.github.ljwx:JdcrPermissions:1.0.0")
+    api("com.github.ljwx:JdcrPermissions:1.0.1")
 
     testImplementation(libs.junit)
 
