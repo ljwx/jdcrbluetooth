@@ -269,6 +269,12 @@ private fun SendControls(state: BleDemoState, model: BleDemoViewModel) {
             Text(if (oversize) "$bytes 字节，超过 1 MiB" else "$bytes 字节 · UTF-8",
                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                 color = if (oversize) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.role == DemoRole.SERVER) {
+                TextButton(onClick = { focus.clearFocus(); model.broadcast() },
+                    enabled = state.available && state.peers.isNotEmpty() && !state.sending && bytes > 0 && !oversize) {
+                    Text("广播")
+                }
+            }
             Button(onClick = { focus.clearFocus(); model.send() },
                 enabled = state.available && state.target != null && !state.sending && bytes > 0 && !oversize) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))

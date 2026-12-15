@@ -1,12 +1,12 @@
 plugins {
-    alias(jdcr.plugins.android.library)
-    alias(jdcr.plugins.kotlin.android)
+    alias(libs.plugins.android.library)
     `maven-publish`
 }
 
 android {
+    publishing { singleVariant("release") }
     namespace = "com.jdcr.jdcrble"
-    compileSdk = 34
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         minSdk = 24
@@ -28,15 +28,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    kotlinOptions {
-        jvmTarget = "11"
-    }
 }
 
 dependencies {
+    api(project(":ble-core"))
 
-    api(jdcr.jdcr.dev.base)
-    api(jdcr.jdcr.log)
+    api("com.github.ljwx:JdcrDevBase:0.4.5-SNAPSHOT")
+    api("com.github.ljwx.jdcrlog:jdcrlog-android:1.3.5-SNAPSHOT")
     api("com.github.ljwx:JdcrPermissions:1.0.1")
 
     testImplementation(libs.junit)
@@ -50,9 +48,9 @@ afterEvaluate {
                 from(components["release"]) //release debug
                 // JitPack 会自动填充 groupId 和 version，
                 // 但为了本地测试，你可以保留这些：
-                groupId = "com.github.jdcr"
+                groupId = providers.gradleProperty("group").getOrElse("com.github.jdcr")
                 artifactId = "bluetooth"
-                version = "1.0.0-SNAPSHOT"
+                version = providers.gradleProperty("version").getOrElse("1.0.0-SNAPSHOT")
             }
         }
     }

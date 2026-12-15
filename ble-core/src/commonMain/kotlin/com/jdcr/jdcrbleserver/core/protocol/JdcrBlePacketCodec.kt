@@ -3,9 +3,9 @@ package com.jdcr.jdcrbleserver.core.protocol
 import com.jdcr.jdcrbleserver.exception.JdcrBleDataException
 import com.jdcr.jdcrbleserver.exception.JdcrBleDataException.Reason.PROTOCOL
 import com.jdcr.jdcrbleserver.exception.JdcrBleDataException.Reason.TIMEOUT
-import java.nio.ByteBuffer
 
-internal object JdcrBlePacketCodec {
+
+object JdcrBlePacketCodec {
     const val HEADER_SIZE = 16
     private const val MAGIC = 0x4A42
     private const val VERSION = 1
@@ -16,28 +16,38 @@ internal object JdcrBlePacketCodec {
         var offset = 0
         do {
             val length = minOf(packetSize - HEADER_SIZE, data.size - offset)
-            yield(ByteBuffer.allocate(HEADER_SIZE + length)
-                .putShort(MAGIC.toShort()).put(VERSION.toByte()).put(0.toByte())
-                .putInt(id).putInt(data.size).putInt(offset)
-                .put(data, offset, length).array())
+            val packet = ByteArray(HEADER_SIZE + length)
+            packet.writeInt(0, (MAGIC shl 16) or (VERSION shl 8))
+            packet.writeInt(4, id)
+            packet.writeInt(8, data.size)
+            packet.writeInt(12, offset)
+            data.copyInto(packet, HEADER_SIZE, offset, offset + length)
+            yield(packet)
             offset += length
         } while (offset < data.size)
     }
 
     fun decode(packet: ByteArray): Fragment {
         if (packet.size !in HEADER_SIZE..512) invalid("分片长度无效,字节数:${packet.size}")
-        val buffer = ByteBuffer.wrap(packet)
-        if (buffer.short.toInt() != MAGIC || buffer.get().toInt() != VERSION || buffer.get().toInt() != 0) {
-            invalid("不支持的分片协议头")
-        }
-        val id = buffer.int
-        val total = buffer.int
-        val offset = buffer.int
-        val size = buffer.remaining()
+        if (packet.readInt(0) != ((MAGIC shl 16) or (VERSION shl 8))) invalid("不支持的分片协议头")
+        val id = packet.readInt(4)
+        val total = packet.readInt(8)
+        val offset = packet.readInt(12)
+        val size = packet.size - HEADER_SIZE
         if (total < 0 || offset < 0 || offset > total || size > total - offset || (size == 0 && total != 0)) {
             invalid("分片边界无效,总长度:$total,偏移:$offset,字节数:$size")
         }
         return Fragment(id, total, offset, packet.copyOfRange(HEADER_SIZE, packet.size))
+    }
+
+    private fun ByteArray.writeInt(index: Int, value: Int) {
+        repeat(4) { this[index + it] = (value ushr (24 - 8 * it)).toByte() }
+    }
+
+    private fun ByteArray.readInt(index: Int): Int {
+        var result = 0
+        repeat(4) { result = (result shl 8) or (this[index + it].toInt() and 255) }
+        return result
     }
 
     private fun invalid(message: String): Nothing = throw JdcrBleDataException(PROTOCOL, message)
@@ -45,7 +55,7 @@ internal object JdcrBlePacketCodec {
     data class Fragment(val id: Int, val total: Int, val offset: Int, val value: ByteArray)
 }
 
-internal class JdcrBlePacketAssembler(private val maxDataBytes: Int, private val timeoutMs: Long) {
+class JdcrBlePacketAssembler(private val maxDataBytes: Int, private val timeoutMs: Long) {
     private var buffer: ByteArray? = null
     private var messageId = 0
     private var nextOffset = 0

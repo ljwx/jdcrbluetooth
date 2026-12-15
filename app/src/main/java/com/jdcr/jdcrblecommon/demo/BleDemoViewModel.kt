@@ -215,6 +215,23 @@ class BleDemoViewModel(application: Application) : AndroidViewModel(application)
         client.connect(address).onFailure { showError(it.message ?: "连接失败") }
     }
 
+    fun broadcast() {
+        val current = state.value
+        if (current.sending || current.role != DemoRole.SERVER) return
+        val bytes = current.text.encodeToByteArray()
+        if (bytes.size !in 1..MAX_DATA_BYTES) return showError("请选择有效的消息长度")
+        update { copy(sending = true, error = null) }
+        server.broadcast(bytes, onMainThread = true) { results ->
+            update { copy(sending = false) }
+            if (results.isEmpty()) showError("没有已连接设备")
+            results.forEach { (address, result) ->
+                addRecord(TransferRecord(++nextId, current.role, address, true, current.text,
+                    bytes.size, checksum(bytes), result = result.exceptionOrNull()?.message ?: "广播完成",
+                    failed = result.isFailure))
+            }
+        }
+    }
+
     fun send() {
         val current = state.value
         if (current.sending) return

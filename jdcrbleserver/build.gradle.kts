@@ -1,15 +1,15 @@
 plugins {
+    `maven-publish`
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
 }
 
 android {
+    publishing { singleVariant("release") }
     namespace = "com.jdcr.jdcrbleserver"
-    compileSdk = 35
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         minSdk = 24
-        targetSdk = 35
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
@@ -17,9 +17,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-    }
-    kotlinOptions {
-        jvmTarget = "11"
     }
 
 }
@@ -29,4 +26,12 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation("androidx.test:runner:1.5.2")
+}
+
+afterEvaluate {
+    publishing.publications.create<MavenPublication>("release") {
+        from(components["release"])
+        groupId = providers.gradleProperty("group").getOrElse("com.github.jdcr")
+        version = providers.gradleProperty("version").getOrElse("1.0.0-SNAPSHOT")
+    }
 }

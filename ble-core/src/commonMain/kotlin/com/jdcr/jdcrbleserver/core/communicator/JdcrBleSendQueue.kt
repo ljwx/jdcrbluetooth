@@ -10,10 +10,12 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.atomicfu.atomic
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlin.concurrent.Volatile
 
-internal class JdcrBleSendQueue(
+class JdcrBleSendQueue(
     scope: CoroutineScope,
     private val config: JdcrBleTransferConfig,
     private val packetSize: () -> Int,
@@ -21,14 +23,14 @@ internal class JdcrBleSendQueue(
     private val onFailure: (Throwable) -> Unit
 ) {
     private class Pending(val data: ByteArray, val callback: (Result<Unit>) -> Unit) {
-        private val completed = AtomicBoolean()
+        private val completed = atomic(false)
         fun complete(result: Result<Unit>) {
             if (completed.compareAndSet(false, true)) callback(result)
         }
     }
 
-    private val lock = Any()
-    private val sequence = AtomicInteger()
+    private val lock = SynchronizedObject()
+    private var sequence = 0
     @Volatile private var closed: Throwable? = null
     private var current: Pending? = null
     private val channel = Channel<Pending>(config.sendQueueCapacity, onUndeliveredElement = {
@@ -44,7 +46,7 @@ internal class JdcrBleSendQueue(
                 continue
             }
             try {
-                for (packet in JdcrBlePacketCodec.encode(pending.data, sequence.getAndIncrement(), packetSize())) {
+                for (packet in JdcrBlePacketCodec.encode(pending.data, sequence++, packetSize())) {
                     withTimeout(config.packetTimeoutMs) { sendPacket(packet) }
                 }
                 pending.complete(Result.success(Unit))
@@ -63,6 +65,12 @@ internal class JdcrBleSendQueue(
             } finally {
                 synchronized(lock) { if (current === pending) current = null }
             }
+        }
+    }
+
+    init {
+        worker.invokeOnCompletion { cause ->
+            if (cause != null && closed == null) close(cause)
         }
     }
 

@@ -41,7 +41,7 @@ object JdcrBleHexUtils {
             out[pos++] = table[value ushr 4]
             out[pos++] = table[value and 0x0F]
         }
-        return String(out)
+        return out.concatToString()
     }
 
     /** Java/Kotlin 有符号 byte → 0~255，读 notify 时用 */
@@ -76,7 +76,7 @@ object JdcrBleHexUtils {
     }
 
     private fun CharSequence.hexNibbleAt(index: Int): Int =
-        when (val digit = Character.digit(this[index], 16)) {
+        when (val digit = this[index].digitToIntOrNull(16) ?: -1) {
             -1 -> throw IllegalArgumentException(
                 "Invalid hex character '${this[index]}' at index $index in '$this'"
             )
