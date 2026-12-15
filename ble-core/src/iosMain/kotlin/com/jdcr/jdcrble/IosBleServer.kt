@@ -46,8 +46,13 @@ class IosBleServer(
         else reset(State.Unavailable)
     }
 
-    fun start() {
+    private var advertisedName: String? = null
+
+    fun start() = start(null)
+
+    fun start(localName: String?) {
         check(status.value == State.Idle)
+        advertisedName = localName?.takeIf { it.isNotBlank() }
         status.value = State.Starting
         val service = CBMutableService(serviceId, true)
         service.setCharacteristics(listOf(input, output))
@@ -58,7 +63,9 @@ class IosBleServer(
     override fun peripheralManager(peripheral: CBPeripheralManager, didAddService: CBService, error: NSError?) {
         if (didAddService != active) return
         if (error != null) { stop(); failure(error.localizedDescription); return }
-        manager.startAdvertising(mapOf(CBAdvertisementDataServiceUUIDsKey to listOf(serviceId)))
+        val advertisement = mutableMapOf<Any?, Any>(CBAdvertisementDataServiceUUIDsKey to listOf(serviceId))
+        advertisedName?.let { advertisement[CBAdvertisementDataLocalNameKey] = it }
+        manager.startAdvertising(advertisement)
     }
 
     override fun peripheralManagerDidStartAdvertising(peripheral: CBPeripheralManager, error: NSError?) {
