@@ -6,6 +6,33 @@ import kotlinx.coroutines.test.*
 import kotlin.test.*
 
 class QueueTest {
+    @Test fun failedCallbackDoesNotDisconnectOrRejectNextMessage() = runTest {
+        val failures = mutableListOf<Throwable>()
+        val results = mutableListOf<Result<Unit>>()
+        val queue = JdcrBleSendQueue(this, JdcrBleTransferConfig(), { 20 }, {}, { failures += it })
+        queue.send(byteArrayOf(1)) { results += it; error("callback failed") }
+        queue.send(byteArrayOf(2)) { results += it }
+        testScheduler.runCurrent()
+        queue.close()
+        assertEquals(2, results.size)
+        assertTrue(results.all { it.isSuccess })
+        assertTrue(failures.isEmpty())
+    }
+
+    @Test fun failedCloseCallbacksDoNotPreventRemainingDeliveries() = runTest {
+        val results = mutableListOf<Result<Unit>>()
+        val queue = JdcrBleSendQueue(this, JdcrBleTransferConfig(), { 20 }, { awaitCancellation() }, {})
+        queue.send(byteArrayOf(1)) { results += it; error("active callback failed") }
+        testScheduler.runCurrent()
+        queue.send(byteArrayOf(2)) { results += it; error("queued callback failed") }
+        queue.send(byteArrayOf(3)) { results += it }
+        queue.close()
+        queue.close()
+        testScheduler.runCurrent()
+        assertEquals(3, results.size)
+        assertTrue(results.all { it.isFailure })
+    }
+
     @Test fun timeoutEndsActiveAndWaiting() = runTest {
         val results = mutableListOf<Result<Unit>>()
         val failure = CompletableDeferred<Throwable>()

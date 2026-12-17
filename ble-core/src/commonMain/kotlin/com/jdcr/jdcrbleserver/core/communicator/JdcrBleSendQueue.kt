@@ -25,7 +25,13 @@ class JdcrBleSendQueue(
     private class Pending(val data: ByteArray, val callback: (Result<Unit>) -> Unit) {
         private val completed = atomic(false)
         fun complete(result: Result<Unit>) {
-            if (completed.compareAndSet(false, true)) callback(result)
+            if (!completed.compareAndSet(false, true)) return
+            // 已交付的结果不会因业务回调异常变成传输失败，关闭时也要继续通知其余消息。
+            try {
+                callback(result)
+            } catch (error: Exception) {
+                println("JdcrBleSendQueue 回调失败 ${error::class.simpleName}")
+            }
         }
     }
 
