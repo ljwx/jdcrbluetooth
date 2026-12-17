@@ -20,8 +20,12 @@ class IosBleClient(
     indicate: String = JdcrBleUuids.INDICATE,
     private val transfer: JdcrBleTransferConfig = JdcrBleTransferConfig(),
     private val received: (ByteArray) -> Unit,
-    private val failure: (String) -> Unit,
+    failure: (String) -> Unit,
 ) : NSObject(), CBCentralManagerDelegateProtocol, CBPeripheralDelegateProtocol {
+    private val reportFailure: (String) -> Unit = { message ->
+        notifyBleCallback("failure") { failure(message) }
+    }
+
     enum class State { Unavailable, Idle, Scanning, Connecting, Ready, Closed }
     private val serviceId = CBUUID.UUIDWithString(service)
     private val writeId = CBUUID.UUIDWithString(write)
@@ -50,7 +54,7 @@ class IosBleClient(
     }
 
     fun scan() {
-        check(status.value == State.Idle)
+        if (status.value != State.Idle) return reportFailure("当前蓝牙状态无法扫描")
         peers.clear()
         found.value = emptyMap()
         status.value = State.Scanning
@@ -74,8 +78,7 @@ class IosBleClient(
 
     fun connect(id: String) {
         stopScan()
-        check(status.value == State.Idle)
-        val device = requireNotNull(peers[id])
+        val device = connectionTarget(status.value == State.Idle, peers, id, reportFailure) ?: return
         peer = device
         status.value = State.Connecting
         device.delegate = this
@@ -143,7 +146,7 @@ class IosBleClient(
         val message = try {
             assembler.accept(bytes, (NSProcessInfo.processInfo.systemUptime * 1000).toLong())
         } catch (e: Exception) { return fail(null, e.message ?: "重组错误") }
-        if (message != null) received(message)
+        if (message != null) notifyBleCallback("received") { received(message) }
     }
 
     fun send(data: ByteArray, finished: (Boolean) -> Unit) {
@@ -160,7 +163,7 @@ class IosBleClient(
 
     private fun fail(error: NSError?, message: String) {
         disconnect()
-        failure(error?.localizedDescription ?: message)
+        reportFailure(error?.localizedDescription ?: message)
     }
 
     private fun reset(next: State) {

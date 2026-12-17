@@ -20,8 +20,12 @@ class IosBleServer(
     indicate: String = JdcrBleUuids.INDICATE,
     private val transfer: JdcrBleTransferConfig = JdcrBleTransferConfig(),
     private val received: (String, ByteArray) -> Unit,
-    private val failure: (String) -> Unit,
+    failure: (String) -> Unit,
 ) : NSObject(), CBPeripheralManagerDelegateProtocol {
+    private val reportFailure: (String) -> Unit = { message ->
+        notifyBleCallback("failure") { failure(message) }
+    }
+
     enum class State { Unavailable, Idle, Starting, Advertising, Closed }
     private val status = MutableStateFlow(State.Unavailable)
     val state = status.asStateFlow()
@@ -51,7 +55,7 @@ class IosBleServer(
     fun start() = start(null)
 
     fun start(localName: String?) {
-        check(status.value == State.Idle)
+        if (status.value != State.Idle) return reportFailure("当前蓝牙状态无法启动广播")
         advertisedName = localName?.takeIf { it.isNotBlank() }
         status.value = State.Starting
         val service = CBMutableService(serviceId, true)
@@ -62,7 +66,7 @@ class IosBleServer(
 
     override fun peripheralManager(peripheral: CBPeripheralManager, didAddService: CBService, error: NSError?) {
         if (didAddService != active) return
-        if (error != null) { stop(); failure(error.localizedDescription); return }
+        if (error != null) { stop(); reportFailure(error.localizedDescription); return }
         val advertisement = mutableMapOf<Any?, Any>(CBAdvertisementDataServiceUUIDsKey to listOf(serviceId))
         advertisedName?.let { advertisement[CBAdvertisementDataLocalNameKey] = it }
         manager.startAdvertising(advertisement)
@@ -70,7 +74,7 @@ class IosBleServer(
 
     override fun peripheralManagerDidStartAdvertising(peripheral: CBPeripheralManager, error: NSError?) {
         if (status.value != State.Starting) return
-        if (error != null) { stop(); failure(error.localizedDescription); return }
+        if (error != null) { stop(); reportFailure(error.localizedDescription); return }
         status.value = State.Advertising
     }
 
@@ -90,7 +94,7 @@ class IosBleServer(
             peers.remove(key)
             decoders.remove(key)
             subscribers.value = peers.keys.toSet()
-            failure(it.message ?: "发送失败，请重新订阅")
+            reportFailure(it.message ?: "发送失败，请重新订阅")
         })
         peers[key] = central
         decoders[key] = JdcrBlePacketAssembler(transfer.maxDataBytes, transfer.receiveTimeoutMs)
@@ -123,11 +127,11 @@ class IosBleServer(
             decoder.accept(bytes, (NSProcessInfo.processInfo.systemUptime * 1000).toLong())
         } catch (e: Exception) {
             peripheral.respondToRequest(request, CBATTErrorUnlikelyError)
-            failure(e.message ?: "重组错误")
+            reportFailure(e.message ?: "重组错误")
             return
         }
         peripheral.respondToRequest(request, CBATTErrorSuccess)
-        if (message != null) received(key, message)
+        if (message != null) notifyBleCallback("received") { received(key, message) }
     }
 
     fun send(id: String, data: ByteArray, finished: (Boolean) -> Unit) {
