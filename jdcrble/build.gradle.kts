@@ -38,6 +38,7 @@ dependencies {
     api("com.github.ljwx:JdcrPermissions:1.0.1")
 
     testImplementation(libs.junit)
+    testImplementation(libs.coroutines.test)
 
 }
 
