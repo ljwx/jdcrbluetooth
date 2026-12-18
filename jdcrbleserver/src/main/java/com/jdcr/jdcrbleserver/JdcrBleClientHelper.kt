@@ -173,7 +173,7 @@ class JdcrBleClientHelper(context: Context, private val config: JdcrBleClientCon
                 connection.ready = true
                 connection.timeout?.cancel()
                 state.value = JdcrBleClientState.Ready(connection.address, connection.mtu)
-                JdcrBleLog.i("BLE 客户端已就绪,设备:${connection.address},MTU:${connection.mtu}")
+                JdcrBleLog.i("BLE 客户端已就绪,MTU:${connection.mtu}")
             }, onFailure = { close(connection, it) })
         } }
     }
@@ -185,7 +185,6 @@ class JdcrBleClientHelper(context: Context, private val config: JdcrBleClientCon
             connection.assembler.accept(data.value ?: ByteArray(0), SystemClock.elapsedRealtime())
                 ?.let {
                     runtime.inbox.offer(connection.address, it)
-                    JdcrBleLog.d("BLE 客户端接收完成,设备:${connection.address},字节数:${it.size}")
                 }
             Unit
         } catch (e: Exception) {
@@ -214,7 +213,6 @@ class JdcrBleClientHelper(context: Context, private val config: JdcrBleClientCon
         val sender = synchronized(lock) { current?.takeIf { it.address == address && it.ready }?.sender }
         if (sender == null) runtime.complete(onMainThread, onComplete, Result.failure(error(Reason.NOT_READY, "服务端连接尚未就绪")))
         else sender.send(data) {
-            if (it.isSuccess) JdcrBleLog.d("BLE 客户端发送完成,设备:$address,字节数:${data.size}")
             runtime.complete(onMainThread, onComplete, it)
         }
     }
@@ -248,7 +246,7 @@ class JdcrBleClientHelper(context: Context, private val config: JdcrBleClientCon
         connection.helper.setNotificationListener(null)
         runCatching { connection.helper.release() }.onFailure { runtime.report(connection.address, it) }
         state.value = JdcrBleClientState.Disconnected(cause)
-        JdcrBleLog.i("BLE 客户端连接已结束,设备:${connection.address},原因:${cause?.message ?: "主动断开"}")
+        JdcrBleLog.i("BLE 客户端连接已结束,原因:${cause?.let { it::class.simpleName } ?: "主动断开"}")
         if (cause != null) runtime.report(connection.address, cause)
     }
 

@@ -82,18 +82,11 @@ open class JdcrBleScannerImpl(
             val exist = scanResultMap[address] != null
             if (result.rssi < scanConfig.minRssi) {
                 if (exist) {
-                    JdcrBleLog.v("扫描结果,信号太弱,移除该设备:${device.address}")
                     scanResultMap.remove(address)
                 }
             } else {
                 val deviceName = if (connectPermission) device.name else null
-                if (exist) {
-                    JdcrBleLog.v("扫描结果,更新该设备:$deviceName,${device.address}")
-                    scanResultMap[address] = ScanResultWrapper(result, deviceName)
-                } else {
-                    JdcrBleLog.v("扫描结果,添加该设备:$deviceName,${device.address}")
-                    scanResultMap[address] = ScanResultWrapper(result, deviceName)
-                }
+                scanResultMap[address] = ScanResultWrapper(result, deviceName)
             }
         }
 
@@ -207,7 +200,6 @@ open class JdcrBleScannerImpl(
         if (scanConfig.rssiSort) {
             sortByRssi()
         }
-        JdcrBleLog.i("发送扫描结果:$copyResult")
         return copyResult
     }
 

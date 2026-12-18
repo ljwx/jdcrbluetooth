@@ -32,13 +32,13 @@ internal class JdcrBleRuntime(config: JdcrBleTransferConfig) {
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     fun report(address: String?, cause: Throwable) {
-        val message = "BLE 通信异常,设备:${address ?: "未指定"},原因:${cause.message}"
+        val message = "BLE 通信异常 ${(cause as? JdcrBleDataException)?.reason ?: cause::class.simpleName}"
         when {
             cause is JdcrBleDataException && cause.reason == Reason.CLOSED -> Unit
             cause is JdcrBleDataException || cause is JdcrBleAvailableException ||
                 cause is JdcrBleCommunicationException || cause is JdcrBleConnectException ||
                 cause is TimeoutException || cause is SecurityException || cause is IllegalArgumentException -> JdcrBleLog.w(message)
-            else -> JdcrBleLog.e(message, cause)
+            else -> JdcrBleLog.e(message, null)
         }
         errors.tryEmit(JdcrBluetoothError(address, cause))
     }

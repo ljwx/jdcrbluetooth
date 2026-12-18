@@ -157,12 +157,12 @@ internal class JdcrBleGattServer(context: Context, private val config: JdcrBleSe
                 run.peers[device.address]?.let { removePeer(run, it, error(reason, "设备断开连接,状态码:$status"), false) }
             } else if (newState == BluetoothProfile.STATE_CONNECTED && !run.peers.containsKey(device.address)) {
                 if (run.peers.size >= config.maxClients) {
-                    JdcrBleLog.w("BLE 服务端连接数已达上限,拒绝连接,设备:${device.address},上限:${config.maxClients}")
+                    JdcrBleLog.w("BLE 服务端连接数已达上限,拒绝连接,上限:${config.maxClients}")
                     run.server?.cancelConnection(device)
                 } else {
                     run.peers[device.address] = Peer(device)
                     publish(run)
-                    JdcrBleLog.i("BLE 服务端收到连接,设备:${device.address},连接数:${run.peers.size}")
+                    JdcrBleLog.i("BLE 服务端收到连接,连接数:${run.peers.size}")
                 }
             }
         }
@@ -170,7 +170,7 @@ internal class JdcrBleGattServer(context: Context, private val config: JdcrBleSe
         override fun onMtuChanged(device: BluetoothDevice, mtu: Int) = guarded(run) {
             run.peers[device.address]?.let { peer ->
                 val size = mtu.coerceIn(23, 517)
-                if (peer.mtu != size) JdcrBleLog.d("BLE 服务端 MTU 更新,设备:${peer.address},MTU:$size")
+                if (peer.mtu != size) JdcrBleLog.d("BLE 服务端 MTU 更新,MTU:$size")
                 peer.mtu = size
             }
             publish(run)
@@ -193,7 +193,6 @@ internal class JdcrBleGattServer(context: Context, private val config: JdcrBleSe
                 try {
                     peer.assembler.accept(value, SystemClock.elapsedRealtime())?.let {
                         runtime.inbox.offer(peer.address, it)
-                        JdcrBleLog.d("BLE 服务端接收完成,设备:${peer.address},字节数:${it.size}")
                     }
                 } catch (e: Exception) {
                     status = BluetoothGatt.GATT_FAILURE
@@ -219,7 +218,7 @@ internal class JdcrBleGattServer(context: Context, private val config: JdcrBleSe
                 else -> BluetoothGatt.GATT_SUCCESS
             }
             if (status == BluetoothGatt.GATT_SUCCESS && peer != null) {
-                if (peer.ready != enable) JdcrBleLog.i("BLE 服务端订阅状态变化,设备:${peer.address},已就绪:$enable")
+                if (peer.ready != enable) JdcrBleLog.i("BLE 服务端订阅状态变化,已就绪:$enable")
                 peer.ready = enable
                 if (enable && peer.sender == null) peer.sender = createSender(run, peer)
                 if (disable) {
@@ -315,7 +314,6 @@ internal class JdcrBleGattServer(context: Context, private val config: JdcrBleSe
         val sender = synchronized(lock) { active?.peers?.get(address)?.takeIf { it.ready }?.sender }
         if (sender == null) runtime.complete(onMainThread, onComplete, Result.failure(error(Reason.NOT_READY, "客户端连接尚未就绪")))
         else sender.send(data) {
-            if (it.isSuccess) JdcrBleLog.d("BLE 服务端发送完成,设备:$address,字节数:${data.size}")
             runtime.complete(onMainThread, onComplete, it)
         }
     }
@@ -367,7 +365,7 @@ internal class JdcrBleGattServer(context: Context, private val config: JdcrBleSe
         if (cancelConnection) runCatching { run.server?.cancelConnection(peer.device) }.onFailure { runtime.report(peer.address, it) }
         runtime.report(peer.address, cause)
         publish(run)
-        JdcrBleLog.i("BLE 服务端连接已结束,设备:${peer.address},原因:${cause.message},连接数:${run.peers.size}")
+        JdcrBleLog.i("BLE 服务端连接已结束,原因:${cause::class.simpleName},连接数:${run.peers.size}")
     }
 
     private fun publish(run: Run) {
@@ -395,7 +393,7 @@ internal class JdcrBleGattServer(context: Context, private val config: JdcrBleSe
         runCatching { run.advertiser?.stop() }
         runCatching { run.server?.close() }
         clients.value = emptyList()
-        JdcrBleLog.i("BLE 服务端已停止,原因:${cause.message}")
+        JdcrBleLog.i("BLE 服务端已停止,原因:${cause::class.simpleName}")
     }
 
     private inline fun guarded(run: Run, block: () -> Unit) = synchronized(lock) {

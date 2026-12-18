@@ -100,7 +100,7 @@ class JdcrBleCommunicatorImpl(
                         val gatt = this@JdcrBleCommunicatorImpl.gatts[actionAddress]
                         if (gatt == null) {
                             "gatt为空,无法执行通讯:$actionAddress".let {
-                                JdcrBleLog.w(it)
+                                JdcrBleLog.w(it.substringBefore(":"))
                                 currentActionMap.remove(actionAddress)
                                 resultComplete(
                                     wrapper,
@@ -112,7 +112,6 @@ class JdcrBleCommunicatorImpl(
                         val result: Result<JdcrBleCommunicatorActionResult> = when (action) {
                             is JdcrBleCommunicatorAction.Read -> {
                                 val result = withTimeoutOrNull(config.timeoutMills.milliseconds) {
-                                    JdcrBleLog.i("执行指令,${action.log}")
                                     read(gatt, action)
                                 }
                                 result ?: Result.failure(TimeoutException("命令结果超时"))
@@ -120,7 +119,6 @@ class JdcrBleCommunicatorImpl(
 
                             is JdcrBleCommunicatorAction.EnableNotification -> {
                                 val result = withTimeoutOrNull(config.timeoutMills.milliseconds) {
-                                    JdcrBleLog.i("执行指令,${action.log}")
                                     enableNotification(gatt, action)
                                 }
                                 result ?: Result.failure(TimeoutException("命令结果超时"))
@@ -128,7 +126,6 @@ class JdcrBleCommunicatorImpl(
 
                             is JdcrBleCommunicatorAction.Write -> {
                                 val result = withTimeoutOrNull(config.timeoutMills.milliseconds) {
-                                    JdcrBleLog.i("执行指令,${action.log}")
                                     write(gatt, action)
                                 }
                                 result ?: Result.failure(TimeoutException("命令结果超时"))
@@ -137,7 +134,7 @@ class JdcrBleCommunicatorImpl(
                         currentActionMap.remove(actionAddress)
                         resultComplete(wrapper, result)
                     } catch (e: kotlinx.coroutines.CancellationException) {
-                        JdcrBleLog.w("通信渠道已关闭,${address}")
+                        JdcrBleLog.w("通信渠道已关闭")
                         throw e
                     } catch (e: Exception) {
                         JdcrBleLog.e("执行通信出现异常", e)
@@ -166,7 +163,7 @@ class JdcrBleCommunicatorImpl(
                         onBufferOverflow = BufferOverflow.SUSPEND
                     )
                     actionChannelMap[address] = channel
-                    JdcrBleLog.i("创建通信通道:$address")
+                    JdcrBleLog.i("创建通信通道")
                     looper(channel)
                 }
             }
@@ -199,7 +196,6 @@ class JdcrBleCommunicatorImpl(
         inMainThread: Boolean,
         onComplete: ((Result<JdcrBleCommunicatorActionResult>) -> Unit)?
     ) {
-        JdcrBleLog.i("收到指令:${action.log}")
         initChannel(action.address)
         val channel = actionChannelMap[action.address]
         if (channel?.isClosedForSend == false) {
@@ -229,7 +225,7 @@ class JdcrBleCommunicatorImpl(
                 triggerRequest()
             } catch (e: Exception) {
                 pendingActions.remove(action.key)
-                JdcrBleLog.w(requestFailMessage, e)
+                JdcrBleLog.w(requestFailMessage.substringBefore(":"))
                 continuation.resume(
                     Result.failure(
                         JdcrBleCommunicationException(
@@ -242,7 +238,7 @@ class JdcrBleCommunicatorImpl(
             }
             if (!requestSuccess) {
                 pendingActions.remove(action.key)
-                JdcrBleLog.w(requestFailMessage)
+                JdcrBleLog.w(requestFailMessage.substringBefore(":"))
                 continuation.resume(
                     Result.failure(JdcrBleCommunicationException(requestFailMessage)),
                     null
@@ -259,7 +255,7 @@ class JdcrBleCommunicatorImpl(
         val character = gatt.getService(action.serviceUUID)?.getCharacteristic(action.characterUUID)
         if (character == null) {
             "特征值为空,读取失败:${action.log}".let {
-                JdcrBleLog.w(it)
+                JdcrBleLog.w(it.substringBefore(":"))
                 return Result.failure(JdcrBleCommunicationException(it))
             }
         } else {
@@ -281,20 +277,6 @@ class JdcrBleCommunicatorImpl(
     ): Result<JdcrBleCommunicatorActionResult> {
         val writeType = action.writeType
 
-        //        val properties = character.properties
-//        when {
-//            properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0 -> {
-//                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-//            }
-//
-//            properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0 -> {
-//                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-//            }
-//
-//            else -> {
-//                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-//            }
-//        }
         fun requestWrite(): Boolean {
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val status = gatt.writeCharacteristic(character, packet, writeType)
@@ -311,11 +293,10 @@ class JdcrBleCommunicatorImpl(
             delay(30)
             if (!success) {
                 "请求写入数据操作失败:${action.log}".let {
-                    JdcrBleLog.w(it)
+                    JdcrBleLog.w(it.substringBefore(":"))
                     return Result.failure(JdcrBleCommunicationException(it))
                 }
             }
-            JdcrBleLog.i("写入数据完成:${action.log}")
             return Result.success(
                 JdcrBleCommunicatorActionResult.Write(
                     action.address,
@@ -323,9 +304,8 @@ class JdcrBleCommunicatorImpl(
                     action.characterUUID,
                     action.tag
                 )
-            ).apply { JdcrBleLog.i("写入类型不需要响应,直接返回成功") }
+            )
         }
-        JdcrBleLog.i("写入数据请求已提交:${action.log}")
         return getActionCancellableCoroutine(
             action = action,
             triggerRequest = { requestWrite() },
@@ -346,8 +326,7 @@ class JdcrBleCommunicatorImpl(
                 var finalResult: Result<JdcrBleCommunicatorActionResult>? = null
                 packet.toList()
                     .chunked(dataMaxSize)
-                    .map { it.toByteArray() }.forEachIndexed { index, bytes ->
-                        JdcrBleLog.i("分片写入,$index")
+                    .map { it.toByteArray() }.forEach { bytes ->
                         val result = writeSingle(character, action, gatt, bytes)
                         finalResult = result
                         if (!result.isSuccess) {
@@ -360,7 +339,7 @@ class JdcrBleCommunicatorImpl(
             }
         } else {
             "特征值为空,写入失败:${action.log}".let {
-                JdcrBleLog.w(it)
+                JdcrBleLog.w(it.substringBefore(":"))
                 return Result.failure(JdcrBleCommunicationException(it))
             }
         }
@@ -373,11 +352,10 @@ class JdcrBleCommunicatorImpl(
     ): Result<JdcrBleCommunicatorActionResult> {
         val character = gatt.getService(action.serviceUUID)?.getCharacteristic(action.characterUUID)
         if (character != null) {
-            JdcrBleLog.i("设置特征值:${action.log},是否开启:${action.enable}")
             val setResult = gatt.setCharacteristicNotification(character, action.enable)
             if (!setResult) {
                 "设置通知特征失败:${action.log}".let {
-                    JdcrBleLog.w(it)
+                    JdcrBleLog.w(it.substringBefore(":"))
                     return Result.failure(JdcrBleCommunicationException(it))
                 }
             }
@@ -403,13 +381,13 @@ class JdcrBleCommunicatorImpl(
                 )
             } else {
                 "描述符为空,通知开关设置失败:${action.log}".let {
-                    JdcrBleLog.w(it)
+                    JdcrBleLog.w(it.substringBefore(":"))
                     return Result.failure(JdcrBleCommunicationException(it))
                 }
             }
         } else {
             "特征值为空,通知开关设置失败:${action.log}".let {
-                JdcrBleLog.w(it)
+                JdcrBleLog.w(it.substringBefore(":"))
                 return Result.failure(JdcrBleCommunicationException(it))
             }
         }
@@ -418,7 +396,7 @@ class JdcrBleCommunicatorImpl(
     internal fun onNotification(data: NotificationData) {
         notificationListener?.let { listener ->
             runCatching { listener(data.copy(value = data.value?.copyOf())) }
-                .onFailure { JdcrBleLog.w("Notification listener failed", it) }
+                .onFailure { JdcrBleLog.w("通知监听失败", it) }
         }
         val notifyData =
             notifyThrottleMap["${data.address}_${data.serviceUuid}_${data.characterUuid}"]
@@ -474,25 +452,23 @@ class JdcrBleCommunicatorImpl(
     ) {
         pendingActions.remove(key)?.apply {
             if (success) {
-                JdcrBleLog.i("通信结果成功,${actionResult.log},$key")
                 if (action is JdcrBleCommunicatorAction.EnableNotification && actionResult is JdcrBleCommunicatorActionResult.Notification) {
                     val notifyKey =
                         "${action.address}_${action.serviceUUID}_${action.characterUUID}"
                     if (actionResult.isEnable) {
                         notifyThrottleMap[notifyKey] = action
                     } else {
-                        JdcrBleLog.w("关闭通知成功,${action.log}")
                         notifyThrottleMap.remove(notifyKey)
                     }
                 }
                 continuation.resume(Result.success(actionResult), null)
             } else {
                 "蓝牙服务回调返回失败:${actionResult.log},$key".let {
-                    JdcrBleLog.w(it)
+                    JdcrBleLog.w(it.substringBefore(":"))
                     continuation.resume(Result.failure(JdcrBleCommunicationException(it)), null)
                 }
             }
-        } ?: JdcrBleLog.w("收到过期或未匹配指令回调:$key")
+        } ?: JdcrBleLog.w("收到过期或未匹配指令回调")
     }
 
     fun deviceDisconnected(address: String) {

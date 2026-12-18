@@ -17,6 +17,15 @@ class PacketTest {
             assertContentEquals(data, result)
         }
     }
+    @Test fun timeoutRejectsEvenANewFirstPacketAndResetsAssembly() {
+        val assembler = JdcrBlePacketAssembler(20, 50)
+        assembler.accept(JdcrBlePacketCodec.encode(ByteArray(8), 1, 20).first(), 1)
+        val next = JdcrBlePacketCodec.encode(byteArrayOf(7), 2, 20).single()
+        val failure = assertFailsWith<JdcrBleDataException> { assembler.accept(next, 51) }
+        assertEquals(JdcrBleDataException.Reason.TIMEOUT, failure.reason)
+        assertContentEquals(byteArrayOf(7), assembler.accept(next, 52))
+    }
+
     @Test fun recover() {
         val assembler = JdcrBlePacketAssembler(20, 50)
         val chunks = JdcrBlePacketCodec.encode(ByteArray(8), 0, 20).toList()

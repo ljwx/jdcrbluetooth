@@ -62,7 +62,6 @@ class JdcrBleCore(private val context: Context, private val config: JdcrBleConfi
                     bluetoothManager =
                         context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
                     val adapter = bluetoothManager?.adapter
-                    JdcrBleLog.i("初始化adapter:$adapter")
                     bluetoothAdapter = adapter
                     return bluetoothAdapter
                 }
@@ -82,7 +81,6 @@ class JdcrBleCore(private val context: Context, private val config: JdcrBleConfi
                         bluetoothLeScanner,
                         coroutine,
                     )
-                    JdcrBleLog.i("初始化scanner:$scanner")
                 }
             }
         }
@@ -101,7 +99,6 @@ class JdcrBleCore(private val context: Context, private val config: JdcrBleConfi
                         communicator,
                         coroutine,
                     )
-                    JdcrBleLog.i("初始化connector:$connector")
                 }
             }
         }

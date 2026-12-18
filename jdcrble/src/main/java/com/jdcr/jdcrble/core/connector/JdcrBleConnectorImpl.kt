@@ -119,7 +119,7 @@ open class JdcrBleConnectorImpl(
                     gatt?.device ?: return
                     val device = gatt.device
                     val address = device.address
-                    JdcrBleLog.i("onServicesDiscovered:$address")
+                    JdcrBleLog.i("onServicesDiscovered")
                     changeDeviceState(
                         address,
                         JdcrBleConnectState.DiscoveredServices(address),
@@ -196,7 +196,6 @@ open class JdcrBleConnectorImpl(
                 value: ByteArray
             ) {
                 val uuid = characteristic.uuid
-                JdcrBleLog.v("通知服务数据回调: $uuid")
                 val address = gatt.device.address
                 val service = characteristic.service?.uuid
                 val result = NotificationData(address, service, uuid, value)
@@ -232,7 +231,6 @@ open class JdcrBleConnectorImpl(
             ) {
                 connections.ifCurrent(address, owner) {
                     super.onCharacteristicWrite(gatt, characteristic, status)
-                    JdcrBleLog.d("写数据原始结果:${status == BluetoothGatt.GATT_SUCCESS},${characteristic?.uuid}")
                     gatt ?: return
                     characteristic ?: return
                     val success = status == BluetoothGatt.GATT_SUCCESS
@@ -337,14 +335,14 @@ open class JdcrBleConnectorImpl(
         config: JdcrBleConnectConfig?
     ): Result<StateFlow<JdcrBleConnectState>?> {
         val address = device.address
-        JdcrBleLog.i("触发设备连接:${address}")
+        JdcrBleLog.i("触发设备连接")
         val slot = connections.reserve(address)
         if (slot == null) {
-            JdcrBleLog.w("连接已达上限,无法执行连接:$address")
+            JdcrBleLog.w("连接已达上限,无法执行连接")
             return Result.failure(JdcrBleConnectException("连接已达上限:$address"))
         }
         if (!slot.created) {
-            JdcrBleLog.i("设备正在连接或已经连接:$address")
+            JdcrBleLog.i("设备正在连接或已经连接")
             return Result.success(slot.state)
         }
         val owner = slot.state
@@ -364,7 +362,7 @@ open class JdcrBleConnectorImpl(
             )
         }.getOrElse {
             rollback()
-            JdcrBleLog.w("执行连接异常,${address}", it)
+            JdcrBleLog.w("执行连接异常", it)
             return Result.failure(JdcrBleConnectException("执行连接异常:${it.message}"))
         }
         if (gatt == null) {
@@ -435,7 +433,7 @@ open class JdcrBleConnectorImpl(
 
     @androidx.annotation.RequiresPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
     override fun disconnect(address: String) {
-        JdcrBleLog.i("主动断开连接:$address")
+        JdcrBleLog.i("主动断开连接")
         val owner = connections.owner(address) ?: return
         connections.ifCurrent(address, owner) {
             activeDisconnectingSet.add(address)
@@ -469,7 +467,7 @@ open class JdcrBleConnectorImpl(
                 gatt?.close()
             }
         }.onFailure {
-            JdcrBleLog.w("主动关闭gatt失败:${address}", it)
+            JdcrBleLog.w("主动关闭gatt失败", it)
         }
     }
 
@@ -500,7 +498,7 @@ open class JdcrBleConnectorImpl(
     ) {
         val address = device.address
         val state = connections.state(address)
-        JdcrBleLog.d("蓝牙服务异常,上一个状态:${state?.desc}")
+        JdcrBleLog.d("蓝牙服务异常,上一个状态:${state?.let { it::class.simpleName }}")
         changeDeviceState(
             address,
             JdcrBleConnectState.Disconnected(
@@ -517,7 +515,7 @@ open class JdcrBleConnectorImpl(
         status: JdcrBleConnectState,
         gatt: BluetoothGatt?
     ) {
-        JdcrBleLog.i("触发连接状态变更:${status.desc},$address")
+        JdcrBleLog.i("连接状态 ${status::class.simpleName}")
         connections.update(address, status)
         when (status) {
             is JdcrBleConnectState.Ready -> {
